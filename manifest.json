@@ -1,7 +1,39 @@
 {
- "manifest_version":3,"name":"Lăng Kính Hư Không Crawl","version":"4.0.0","description":"Crawl chọn chương Novel543 và IXDZS, xuất TXT UTF-8 BOM.",
- "permissions":["tabs","scripting","storage","unlimitedStorage","sidePanel"],
- "host_permissions":["https://novel543.com/*","https://www.novel543.com/*","https://ixdzs.tw/*","https://www.ixdzs.tw/*"],
- "background":{"service_worker":"background.js"},"action":{"default_title":"Lăng Kính Hư Không Crawl v4.0","default_icon":{"16":"icons/icon16.png","32":"icons/icon32.png"}},
- "icons":{"16":"icons/icon16.png","48":"icons/icon48.png","128":"icons/icon128.png"},"side_panel":{"default_path":"panel.html"}
+  "manifest_version": 3,
+  "name": "Lăng Kính Hư Không Crawl",
+  "version": "4.1.1",
+  "description": "Crawl chọn chương Novel543, IXDZS và TWKan, xuất TXT UTF-8 BOM.",
+  "permissions": [
+    "tabs",
+    "scripting",
+    "storage",
+    "unlimitedStorage",
+    "sidePanel"
+  ],
+  "host_permissions": [
+    "https://novel543.com/*",
+    "https://www.novel543.com/*",
+    "https://ixdzs.tw/*",
+    "https://www.ixdzs.tw/*",
+    "https://twkan.com/*",
+    "https://www.twkan.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "Lăng Kính Hư Không Crawl v4.1.1",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "side_panel": {
+    "default_path": "panel.html"
+  }
 }
