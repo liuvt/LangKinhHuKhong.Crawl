@@ -1,3 +1,8 @@
+LĂNG KÍNH HƯ KHÔNG CRAWL v4.3 (update)
+
+Nguồn: Novel543, IXDZS, TWKan, WFXS, KiemHiep.
+KiemHiep: quét tự động mọi trang mục lục /truyen/{slug} -> /truyen/{slug}/trang-{n}; tải /truyen/{slug}/chuong-{n}.
+
 LĂNG KÍNH HƯ KHÔNG CRAWL v4.2 (update)
 
 Nguồn: Novel543, IXDZS, TWKan, WFXS.

@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Lăng Kính Hư Không Crawl",
-  "version": "4.2.0",
-  "description": "Crawl chọn chương Novel543, IXDZS, TWKan và WFXS, xuất TXT UTF-8 BOM.",
+  "version": "4.3.0",
+  "description": "Crawl chọn chương Novel543, IXDZS, TWKan, WFXS và KiemHiep, xuất TXT UTF-8 BOM.",
   "permissions": [
     "tabs",
     "scripting",
@@ -18,13 +18,15 @@
     "https://twkan.com/*",
     "https://www.twkan.com/*",
     "https://wfxs.tw/*",
-    "https://www.wfxs.tw/*"
+    "https://www.wfxs.tw/*",
+    "https://kiemhiep.net/*",
+    "https://www.kiemhiep.net/*"
   ],
   "background": {
     "service_worker": "background.js"
   },
   "action": {
-    "default_title": "Lăng Kính Hư Không Crawl v4.2",
+    "default_title": "Lăng Kính Hư Không Crawl v4.3",
     "default_icon": {
       "16": "icons/icon16.png",
       "32": "icons/icon32.png"
