@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Lăng Kính Hư Không Crawl",
   "version": "4.3.0",
-  "description": "Crawl chọn chương Novel543, IXDZS, TWKan, WFXS và KiemHiep, xuất TXT UTF-8 BOM.",
+  "description": "Crawl chọn chương Novel543, IXDZS, TWKan, WFXS và KiemHiep, tải lại từng chương lỗi đúng vị trí mảng, xuất TXT hoặc MD.",
   "permissions": [
     "tabs",
     "scripting",
