@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Lăng Kính Hư Không Crawl",
-  "version": "4.3.0",
+  "version": "4.3.1",
   "description": "Crawl chọn chương Novel543, IXDZS, TWKan, WFXS và KiemHiep, tải lại từng chương lỗi đúng vị trí mảng, xuất TXT hoặc MD.",
   "permissions": [
     "tabs",

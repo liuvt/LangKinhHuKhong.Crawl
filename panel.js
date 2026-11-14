@@ -427,6 +427,38 @@ async function scan() {
     if (expansion?.error) throw Error(expansion.error);
     log(`TWKan: ${expansion?.before ?? 0} → ${expansion?.after ?? 0} liên kết chương${expansion?.expected ? ' / dự kiến ' + expansion.expected : ''}.`);
   }
+  if (d.site === 'ixdzs') {
+    log('IXDZS: kiểm tra và tải toàn bộ danh sách chương (/novel/html)...');
+    const expansion = await readTab(tabId, async ({ id }) => {
+      const re = new RegExp('^https?:\\/\\/(?:www\\.)?ixdzs\\.tw/read/' + id + '/p(\\d+)\\.html(?:[?#].*)?$');
+      const getCount = () => {
+        const s = new Set();
+        for (const a of document.querySelectorAll('a[href]'))
+          if (re.test(a.href) && !/^(?:立即閱讀|继续阅读|繼續閱讀)$/.test((a.textContent || '').trim()))
+            s.add(new URL(a.href).pathname);
+        return s.size;
+      };
+      const before = getCount();
+      const ul = document.querySelector('.clist .u-chapter');
+      if (!ul) return { before, after: before, loaded: false };
+      try {
+        const r = await fetch('/novel/html', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+          body: 'bid=' + encodeURIComponent(id)
+        });
+        if (!r.ok) return { error: 'IXDZS /novel/html trả về HTTP ' + r.status };
+        const html = await r.text();
+        if (html && html.includes('/read/' + id + '/')) ul.innerHTML = html;
+      } catch (e) {
+        return { error: 'Không tải được mục lục đầy đủ IXDZS: ' + e.message };
+      }
+      const after = getCount();
+      return { before, after, loaded: true };
+    }, [{ id: d.id }]);
+    if (expansion?.error) throw Error(expansion.error);
+    log(`IXDZS: ${expansion?.before ?? 0} → ${expansion?.after ?? 0} liên kết chương.`);
+  }
   const result = await readTab(tabId, ({ site, id }) => {
     const body = document.body?.innerText || '';
     if (/HTTP ERROR (?:500|403|429)|This page isn.t working|502 Bad Gateway|503 Service Unavailable/i.test(body.slice(0, 900)))
@@ -472,7 +504,8 @@ async function scan() {
       if (links.length < 5) return { error: 'Không lấy được danh sách chương WFXS; kiểm tra /booklist/' + id + '.html' };
     } else {
       const re = new RegExp('^https?:\\/\\/(?:www\\.)?ixdzs\\.tw/read/' + id + '/p(\\d+)\\.html(?:[?#].*)?$');
-      links = [...document.querySelectorAll('a[href]')].map(a => ({ title: a.textContent.trim().replace(/\s+/g, ' '), url: a.href })).filter(x => re.test(x.url)).sort((a, b) => Number(a.url.match(/\/p(\d+)\.html/)[1]) - Number(b.url.match(/\/p(\d+)\.html/)[1]));
+      const root = document.querySelector('.clist .u-chapter') || document;
+      links = [...root.querySelectorAll('a[href]')].map(a => ({ title: a.textContent.trim().replace(/\s+/g, ' '), url: a.href })).filter(x => re.test(x.url) && !/^(?:立即閱讀|继续阅读|繼續閱讀)$/.test(x.title)).sort((a, b) => Number(a.url.match(/\/p(\d+)\.html/)[1]) - Number(b.url.match(/\/p(\d+)\.html/)[1]));
       title = document.querySelector('h1')?.textContent?.trim() || document.title.split(/[－_-]/)[0];
     }
     const seen = new Set();

@@ -1,3 +1,7 @@
+LĂNG KÍNH HƯ KHÔNG CRAWL v4.3.1 (update)
+
+IXDZS: tự động gọi POST /novel/html để nạp toàn bộ danh sách chương (thay vì chỉ ~100 chương thu gọn ban đầu) và loại bỏ nút "立即閱讀" bị trùng.
+
 LĂNG KÍNH HƯ KHÔNG CRAWL v4.3 (update)
 
 - Nguồn: Novel543, IXDZS, TWKan, WFXS, KiemHiep.
