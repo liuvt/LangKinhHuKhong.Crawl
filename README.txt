@@ -1,3 +1,7 @@
+LĂNG KÍNH HƯ KHÔNG CRAWL v4.3.2 (update)
+
+IXDZS: hỗ trợ đầy đủ các tên miền chính thức của IXDZS (ixdzs.tw, ixdzs8.com, ixdzs.hk, ixdzs8.tw), giữ nguyên domain bản giản thể/phồn thể đang mở, tự động nhận diện nguồn khi dán URL và loại bỏ dòng metadata (.chapter-meta) cùng nút "立即阅读".
+
 LĂNG KÍNH HƯ KHÔNG CRAWL v4.3.1 (update)
 
 IXDZS: tự động gọi POST /novel/html để nạp toàn bộ danh sách chương (thay vì chỉ ~100 chương thu gọn ban đầu) và loại bỏ nút "立即閱讀" bị trùng.

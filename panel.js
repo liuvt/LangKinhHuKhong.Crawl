@@ -58,39 +58,67 @@ function updateChapterAtPosition(b, target, patch) {
   return idx;
 }
 
+const ALL_SITES = ['novel543', 'ixdzs', 'twkan', 'wfxs', 'kiemhiep'];
+const IXDZS_HOSTS = ['ixdzs.tw', 'ixdzs8.com', 'ixdzs.hk', 'ixdzs8.tw'];
+
 function parseUrl(raw, site) {
   const u = new URL(raw);
   if (!['https:', 'http:'].includes(u.protocol)) throw Error('URL không hợp lệ');
+  const host = u.hostname.toLowerCase().replace(/^www\./, '');
   if (site === 'novel543') {
-    if (!['novel543.com', 'www.novel543.com'].includes(u.hostname)) throw Error('Địa chỉ không thuộc Novel543');
+    if (host !== 'novel543.com') throw Error('Địa chỉ không thuộc Novel543');
     const m = u.pathname.match(/^\/([^/]+)\/(?:dir|[^/]+)?\/?$/);
     if (!m) throw Error('URL Novel543 không hợp lệ');
     return { site, id: m[1], url: `https://www.novel543.com/${m[1]}/dir`, key: `novel543:${m[1]}` };
   }
   if (site === 'twkan') {
-    if (!['twkan.com', 'www.twkan.com'].includes(u.hostname)) throw Error('Địa chỉ không thuộc TWKan');
+    if (host !== 'twkan.com') throw Error('Địa chỉ không thuộc TWKan');
     const m = u.pathname.match(/^\/(?:book\/(\d+)(?:\.html|\/index\.html|\/)?|txt\/(\d+)\/\d+\/?)$/);
     if (!m) throw Error('URL TWKan phải là /book/82888.html hoặc /book/82888/index.html');
     const id = m[1] || m[2];
     return { site, id, url: `https://twkan.com/book/${id}/index.html`, key: `twkan:${id}` };
   }
   if (site === 'wfxs') {
-    if (!['wfxs.tw', 'www.wfxs.tw'].includes(u.hostname)) throw Error('Địa chỉ không thuộc WFXS');
+    if (host !== 'wfxs.tw') throw Error('Địa chỉ không thuộc WFXS');
     const m = u.pathname.match(/^\/(?:booklist\/(\d+)\.html|xiaoshuo\/(\d+)(?:\/\d+)?\/?)$/);
     if (!m) throw Error('URL WFXS phải là /booklist/26421.html hoặc /xiaoshuo/26421/');
     const id = m[1] || m[2];
     return { site, id, url: `https://wfxs.tw/booklist/${id}.html`, key: `wfxs:${id}` };
   }
   if (site === 'kiemhiep') {
-    if (!['kiemhiep.net', 'www.kiemhiep.net'].includes(u.hostname)) throw Error('Địa chỉ không thuộc KiemHiep');
+    if (host !== 'kiemhiep.net') throw Error('Địa chỉ không thuộc KiemHiep');
     const m = u.pathname.match(/^\/truyen\/([^/]+?)(?:\/(?:trang-\d+|chuong-\d+))?\/?$/);
     if (!m) throw Error('URL KiemHiep phải là /truyen/ten-truyen');
     return { site, id: m[1], url: `https://kiemhiep.net/truyen/${m[1]}`, key: `kiemhiep:${m[1]}` };
   }
-  if (!['ixdzs.tw', 'www.ixdzs.tw'].includes(u.hostname)) throw Error('Địa chỉ không thuộc IXDZS');
-  const m = u.pathname.match(/^\/read\/(\d+)(?:\/|\/p\d+\.html)?$/);
-  if (!m) throw Error('URL IXDZS phải là /read/38804/');
-  return { site, id: m[1], url: `https://ixdzs.tw/read/${m[1]}/`, key: `ixdzs:${m[1]}` };
+  if (!IXDZS_HOSTS.includes(host)) throw Error('Địa chỉ không thuộc IXDZS (ixdzs.tw / ixdzs8.com)');
+  const m = u.pathname.match(/^\/read\/(\d+)(?:\/p\d+\.html)?\/?$/);
+  if (!m) throw Error('URL IXDZS phải là /read/338815/');
+  const storageKey = host === 'ixdzs.tw' ? `ixdzs:${m[1]}` : `ixdzs:${host}:${m[1]}`;
+  return { site, id: m[1], host, url: `https://${host}/read/${m[1]}/`, key: storageKey };
+}
+
+function detectSiteUrl(raw) {
+  if (!raw) return null;
+  for (const s of ALL_SITES) {
+    try {
+      return parseUrl(raw, s);
+    } catch {}
+  }
+  return null;
+}
+
+function resolveInputUrl(raw, preferredSite) {
+  try {
+    return parseUrl(raw, preferredSite);
+  } catch (err) {
+    const detected = detectSiteUrl(raw);
+    if (detected) {
+      $('site').value = detected.site;
+      return detected;
+    }
+    throw err;
+  }
 }
 
 const current = () => books[key];
@@ -279,7 +307,9 @@ async function waitTab(id, expected) {
     if (t.status === 'complete') {
       if (!t.url || !t.url.startsWith('http')) throw Error('Trình duyệt không mở được trang: ' + (t.url || ''));
       const a = new URL(t.url), b = new URL(expected);
-      if (a.hostname !== b.hostname || a.pathname !== b.pathname) throw Error('Trang chuyển hướng bất thường: ' + t.url);
+      const normHost = h => h.toLowerCase().replace(/^www\./, '');
+      if (normHost(a.hostname) !== normHost(b.hostname) || a.pathname.replace(/\/+$/, '') !== b.pathname.replace(/\/+$/, ''))
+        throw Error('Trang chuyển hướng bất thường: ' + t.url);
       await sleep(450);
       return;
     }
@@ -362,7 +392,8 @@ async function scanKiemHiep(d, tabId) {
 
 async function scan() {
   if (running) return;
-  const d = parseUrl($('url').value.trim(), $('site').value);
+  const d = resolveInputUrl($('url').value.trim(), $('site').value);
+  $('url').value = d.url;
   log('Crawl mục lục ' + d.url);
   const tabId = await visit(d.url);
   if (d.site === 'kiemhiep') {
@@ -430,12 +461,18 @@ async function scan() {
   if (d.site === 'ixdzs') {
     log('IXDZS: kiểm tra và tải toàn bộ danh sách chương (/novel/html)...');
     const expansion = await readTab(tabId, async ({ id }) => {
-      const re = new RegExp('^https?:\\/\\/(?:www\\.)?ixdzs\\.tw/read/' + id + '/p(\\d+)\\.html(?:[?#].*)?$');
+      const pathRe = new RegExp('^/read/' + id + '/p(\\d+)\\.html$');
+      const isIxHost = h => /^(?:www\.)?(?:ixdzs\.tw|ixdzs8\.com|ixdzs\.hk|ixdzs8\.tw)$/i.test(h);
+      const skipTitle = /^(?:立即閱讀|立即阅读|继续阅读|繼續閱讀|TXT下載|TXT下载)$/i;
       const getCount = () => {
         const s = new Set();
-        for (const a of document.querySelectorAll('a[href]'))
-          if (re.test(a.href) && !/^(?:立即閱讀|继续阅读|繼續閱讀)$/.test((a.textContent || '').trim()))
-            s.add(new URL(a.href).pathname);
+        for (const a of document.querySelectorAll('a[href]')) {
+          try {
+            const u = new URL(a.href, location.origin);
+            if (isIxHost(u.hostname) && pathRe.test(u.pathname) && !skipTitle.test((a.textContent || '').trim()))
+              s.add(u.pathname);
+          } catch {}
+        }
         return s.size;
       };
       const before = getCount();
@@ -503,10 +540,23 @@ async function scan() {
       title = document.querySelector('h1')?.textContent?.trim() || document.title.split(/[－_-]/)[0];
       if (links.length < 5) return { error: 'Không lấy được danh sách chương WFXS; kiểm tra /booklist/' + id + '.html' };
     } else {
-      const re = new RegExp('^https?:\\/\\/(?:www\\.)?ixdzs\\.tw/read/' + id + '/p(\\d+)\\.html(?:[?#].*)?$');
-      const root = document.querySelector('.clist .u-chapter') || document;
-      links = [...root.querySelectorAll('a[href]')].map(a => ({ title: a.textContent.trim().replace(/\s+/g, ' '), url: a.href })).filter(x => re.test(x.url) && !/^(?:立即閱讀|继续阅读|繼續閱讀)$/.test(x.title)).sort((a, b) => Number(a.url.match(/\/p(\d+)\.html/)[1]) - Number(b.url.match(/\/p(\d+)\.html/)[1]));
-      title = document.querySelector('h1')?.textContent?.trim() || document.title.split(/[－_-]/)[0];
+      const pathRe = new RegExp('^/read/' + id + '/p(\\d+)\\.html$');
+      const isIxHost = h => /^(?:www\.)?(?:ixdzs\.tw|ixdzs8\.com|ixdzs\.hk|ixdzs8\.tw)$/i.test(h);
+      const skipTitle = /^(?:立即閱讀|立即阅读|继续阅读|繼續閱讀|TXT下載|TXT下载)$/i;
+      const clist = document.querySelector('.clist .u-chapter');
+      const root = (clist && clist.querySelectorAll('a[href]').length > 0) ? clist : document;
+      links = [...root.querySelectorAll('a[href]')]
+        .map(a => ({ title: (a.textContent || '').trim().replace(/\s+/g, ' '), url: a.href }))
+        .filter(x => {
+          try {
+            const u = new URL(x.url);
+            return isIxHost(u.hostname) && pathRe.test(u.pathname) && x.title && !skipTitle.test(x.title);
+          } catch {
+            return false;
+          }
+        })
+        .sort((a, b) => Number(new URL(a.url).pathname.match(/\/p(\d+)\.html$/)[1]) - Number(new URL(b.url).pathname.match(/\/p(\d+)\.html$/)[1]));
+      title = document.querySelector('h1')?.textContent?.trim() || document.title.split(/[－_|-]/)[0].trim();
     }
     const seen = new Set();
     links = links.filter(c => {
@@ -655,11 +705,17 @@ async function extractIX(url) {
     if (/HTTP ERROR (?:500|403|429)|This page isn.t working|502 Bad Gateway|503 Service Unavailable/i.test(pageText.slice(0, 900)))
       return { error: 'Website lỗi HTTP hoặc giới hạn truy cập' };
     const headings = [...document.querySelectorAll('h1,h2,h3')];
-    const heading = headings.find(e => /^第\s*\d+\s*章/.test(e.textContent.trim()));
-    const bad = 'header,footer,nav,aside,script,style,iframe,button,form,ins,.ads,.ad,.advertisement,[class*="advert"],[id*="advert"]';
-    const selectors = ['#content', '#chaptercontent', '.chapter-content', '.read-content', '.content', '#nr1', '.article-content', 'article', 'main'];
-    let candidates = selectors.flatMap(s => [...document.querySelectorAll(s)]).filter(e => e.innerText && e.innerText.length > 180);
-    let root = candidates.sort((a, b) => b.innerText.length - a.innerText.length)[0];
+    const heading = document.querySelector('article.page-content h2')?.textContent?.trim()
+      || headings.find(e => /^第\s*\d+\s*章/.test(e.textContent.trim()))?.textContent?.trim()
+      || '';
+    const bad = 'header,footer,nav,aside,script,style,iframe,button,form,ins,h1,h2,.chapter-meta,.gn-ad-slot,#cf-top-feed-box,[class*="ad-slot"],.ads,.ad,.advertisement,[class*="advert"],[id*="advert"]';
+    const directSection = document.querySelector('article.page-content section');
+    let root = (directSection && directSection.innerText && directSection.innerText.trim().length >= 60) ? directSection : null;
+    if (!root) {
+      const selectors = ['#content', '#chaptercontent', '.chapter-content', '.read-content', '.page-content', '.content', '#nr1', '.article-content', 'article', 'main'];
+      const candidates = selectors.flatMap(s => [...document.querySelectorAll(s)]).filter(e => e.innerText && e.innerText.length > 180);
+      root = candidates.sort((a, b) => b.innerText.length - a.innerText.length)[0];
+    }
     if (!root) {
       const ps = [...document.querySelectorAll('p')].filter(p => p.innerText.trim().length > 25);
       const counts = new Map();
@@ -673,9 +729,9 @@ async function extractIX(url) {
     node.querySelectorAll(bad).forEach(e => e.remove());
     node.querySelectorAll('br').forEach(e => e.replaceWith('\n'));
     node.querySelectorAll('p,div').forEach(e => e.append('\n'));
-    const junk = /^(下一章|上一章|返回書籍詳情|返回书籍详情|加入書架|加入书架|目錄|目录|設置|设置|夜間|夜间|進度|进度|本章完|\(本章完\))$/;
+    const junk = /^(下一章|上一章|返回書籍詳情|返回书籍详情|加入書架|加入书架|目錄|目录|章節目錄|章节目录|設置|设置|夜間|夜间|進度|进度|本章完|\(本章完\)|（本章完）)$/;
     const lines = (node.textContent || '').split(/\n/).map(x => x.trim()).filter(x => x && !junk.test(x) && !/^第\s*\d+\s*章\s*\S{0,50}$/.test(x));
-    return { text: lines.join('\n'), actual: location.href, heading: heading?.textContent.trim() || '' };
+    return { text: lines.join('\n'), actual: location.href, heading };
   });
 }
 
@@ -683,7 +739,8 @@ async function downloadIX(c) {
   const p = await extractIX(c.url);
   if (!p || p.error) throw Error(p?.error || 'Không đọc được chương');
   if (new URL(p.actual).pathname !== new URL(c.url).pathname) throw Error('Sai URL chương');
-  const content = clean(p.text, c.title);
+  let content = clean(p.text, c.title);
+  if (p.heading) content = clean(content, p.heading);
   if (content.length < 100) throw Error('Nội dung quá ngắn (' + content.length + ' ký tự), không lưu');
   return { text: content, pages: 1 };
 }
@@ -1083,15 +1140,34 @@ function exportBook(format = 'txt') {
 
 $('site').onchange = () => {
   const site = $('site').value;
+  const currentUrl = $('url').value.trim();
+  try {
+    const d = parseUrl(currentUrl, site);
+    key = books[d.key] ? d.key : '';
+    render();
+    return;
+  } catch {}
   const found = Object.entries(books).find(([, b]) => b.site === site);
   key = found?.[0] || '';
   $('url').value = found?.[1]?.url || '';
   render();
 };
 
+$('url').addEventListener('input', () => {
+  const d = detectSiteUrl($('url').value.trim());
+  if (d) {
+    if ($('site').value !== d.site) $('site').value = d.site;
+    if (books[d.key] && key !== d.key) {
+      key = d.key;
+      render();
+    }
+  }
+});
+
 $('open').onclick = async () => {
   try {
-    const d = parseUrl($('url').value.trim(), $('site').value);
+    const d = resolveInputUrl($('url').value.trim(), $('site').value);
+    $('url').value = d.url;
     await chrome.tabs.create({ url: d.url, active: true });
   } catch (e) {
     log(e.message);
@@ -1170,13 +1246,7 @@ $('clearLog').onclick = () => { $('log').textContent = ''; };
       }
     }
     const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
-    let detected;
-    for (const site of ['novel543', 'ixdzs', 'twkan', 'wfxs', 'kiemhiep']) {
-      try {
-        detected = parseUrl(tabs[0]?.url || '', site);
-        break;
-      } catch {}
-    }
+    const detected = detectSiteUrl(tabs[0]?.url || '');
     if (detected) {
       $('site').value = detected.site;
       $('url').value = detected.url;

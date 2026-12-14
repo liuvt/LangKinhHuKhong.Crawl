@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Lăng Kính Hư Không Crawl",
-  "version": "4.3.1",
-  "description": "Crawl chọn chương Novel543, IXDZS, TWKan, WFXS và KiemHiep, tải lại từng chương lỗi đúng vị trí mảng, xuất TXT hoặc MD.",
+  "version": "4.3.2",
+  "description": "Crawl chọn chương Novel543, IXDZS (ixdzs.tw / ixdzs8.com), TWKan, WFXS và KiemHiep, tải lại từng chương lỗi đúng vị trí mảng, xuất TXT hoặc MD.",
   "permissions": [
     "tabs",
     "scripting",
@@ -15,6 +15,12 @@
     "https://www.novel543.com/*",
     "https://ixdzs.tw/*",
     "https://www.ixdzs.tw/*",
+    "https://ixdzs8.com/*",
+    "https://www.ixdzs8.com/*",
+    "https://ixdzs.hk/*",
+    "https://www.ixdzs.hk/*",
+    "https://ixdzs8.tw/*",
+    "https://www.ixdzs8.tw/*",
     "https://twkan.com/*",
     "https://www.twkan.com/*",
     "https://wfxs.tw/*",
