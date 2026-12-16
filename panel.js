@@ -58,7 +58,7 @@ function updateChapterAtPosition(b, target, patch) {
   return idx;
 }
 
-const ALL_SITES = ['novel543', 'ixdzs', 'twkan', 'wfxs', 'kiemhiep'];
+const ALL_SITES = ['novel543', 'ixdzs', 'twkan', 'wfxs', 'kiemhiep', '18mh'];
 const IXDZS_HOSTS = ['ixdzs.tw', 'ixdzs8.com', 'ixdzs.hk', 'ixdzs8.tw'];
 
 function parseUrl(raw, site) {
@@ -90,6 +90,13 @@ function parseUrl(raw, site) {
     const m = u.pathname.match(/^\/truyen\/([^/]+?)(?:\/(?:trang-\d+|chuong-\d+))?\/?$/);
     if (!m) throw Error('URL KiemHiep phải là /truyen/ten-truyen');
     return { site, id: m[1], url: `https://kiemhiep.net/truyen/${m[1]}`, key: `kiemhiep:${m[1]}` };
+  }
+  if (site === '18mh') {
+    if (host !== '18mh.net') throw Error('Địa chỉ không thuộc 18MH (18mh.net)');
+    const m = u.pathname.match(/^\/(?:novel\/detail\/(\d+)\/?|novel_chapter\/(\d+)\/\d+\.html\/?)$/);
+    if (!m) throw Error('URL 18MH phải là /novel/detail/2160 hoặc /novel_chapter/2160/1.html');
+    const id = m[1] || m[2];
+    return { site, id, url: `https://18mh.net/novel/detail/${id}`, key: `18mh:${id}` };
   }
   if (!IXDZS_HOSTS.includes(host)) throw Error('Địa chỉ không thuộc IXDZS (ixdzs.tw / ixdzs8.com)');
   const m = u.pathname.match(/^\/read\/(\d+)(?:\/p\d+\.html)?\/?$/);
@@ -170,7 +177,7 @@ function render() {
   $('bookTitle').textContent = b?.title || 'Chưa có danh sách chương';
   $('counts').textContent = `${cs.length} chương · ${done} đã tải · ${errors} lỗi`;
   $('selectedCount').textContent = `Đã chọn ${selected}/${cs.length} chương`;
-  $('siteTag').textContent = b?.site === 'novel543' ? 'NOVEL543' : b?.site === 'ixdzs' ? 'IXDZS' : b?.site === 'twkan' ? 'TWKAN' : b?.site === 'wfxs' ? 'WFXS' : b?.site === 'kiemhiep' ? 'KIEMHIEP' : '—';
+  $('siteTag').textContent = b?.site === 'novel543' ? 'NOVEL543' : b?.site === 'ixdzs' ? 'IXDZS' : b?.site === 'twkan' ? 'TWKAN' : b?.site === 'wfxs' ? 'WFXS' : b?.site === 'kiemhiep' ? 'KIEMHIEP' : b?.site === '18mh' ? '18MH' : '—';
   $('progress').value = cs.length ? (100 * done / cs.length) : 0;
 
   const root = $('chapters');
@@ -496,6 +503,51 @@ async function scan() {
     if (expansion?.error) throw Error(expansion.error);
     log(`IXDZS: ${expansion?.before ?? 0} → ${expansion?.after ?? 0} liên kết chương.`);
   }
+  if (d.site === '18mh') {
+    log('18MH: kiểm tra nút 全部展开 và mở rộng toàn bộ danh sách chương...');
+    const expansion = await readTab(tabId, async ({ id }) => {
+      const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+      const pathRe = new RegExp('^/novel_chapter/' + id + '/(\\d+)\\.html$');
+      const panel = document.querySelector('[data-jm-dt-panel="chap"]') || document;
+      const getVisibleCount = () => [...panel.querySelectorAll('a.jm-dt-ch[href], a[href*="/novel_chapter/"]')].filter(a => {
+        try {
+          return !a.classList.contains('is-hidden') && pathRe.test(new URL(a.href, location.origin).pathname);
+        } catch {
+          return false;
+        }
+      }).length;
+      const getTotalCount = () => [...panel.querySelectorAll('a.jm-dt-ch[href], a[href*="/novel_chapter/"]')].filter(a => {
+        try {
+          return pathRe.test(new URL(a.href, location.origin).pathname);
+        } catch {
+          return false;
+        }
+      }).length;
+      const beforeVisible = getVisibleCount();
+      const expectedText = document.querySelector('[data-jm-dt-tab="chap"] .jm-dt-tabn')?.textContent?.trim() || '';
+      const expected = /^\d+$/.test(expectedText) ? Number(expectedText) : null;
+      const btn = document.querySelector('[data-jm-dt-expand], .jm-dt-expand__btn');
+      let clicked = false;
+      if (btn && /全部展开|展開/.test(btn.textContent || '')) {
+        try {
+          btn.click();
+          clicked = true;
+          await delay(300);
+        } catch (e) {
+          return { error: 'Không bấm được nút 全部展开 trên 18MH: ' + e.message };
+        }
+      }
+      for (const vol of panel.querySelectorAll('[data-jm-dt-vol]:not(.is-open) .jm-dt-vol__h')) {
+        try { vol.click(); } catch {}
+      }
+      if (clicked) await delay(150);
+      const afterVisible = getVisibleCount();
+      const total = getTotalCount();
+      return { beforeVisible, afterVisible, total, expected, clicked };
+    }, [{ id: d.id }]);
+    if (expansion?.error) throw Error(expansion.error);
+    log(`18MH: hiển thị ${expansion?.beforeVisible ?? 0} → ${expansion?.afterVisible ?? 0} (tổng DOM: ${expansion?.total ?? 0}${expansion?.expected ? ' / dự kiến ' + expansion.expected : ''} chương).`);
+  }
   const result = await readTab(tabId, ({ site, id }) => {
     const body = document.body?.innerText || '';
     if (/HTTP ERROR (?:500|403|429)|This page isn.t working|502 Bad Gateway|503 Service Unavailable/i.test(body.slice(0, 900)))
@@ -539,6 +591,39 @@ async function scan() {
       });
       title = document.querySelector('h1')?.textContent?.trim() || document.title.split(/[－_-]/)[0];
       if (links.length < 5) return { error: 'Không lấy được danh sách chương WFXS; kiểm tra /booklist/' + id + '.html' };
+    } else if (site === '18mh') {
+      const pathRe = new RegExp('^/novel_chapter/' + id + '/(\\d+)\\.html$');
+      const panel = document.querySelector('[data-jm-dt-panel="chap"]') || document;
+      const rawAnchors = [...panel.querySelectorAll('a.jm-dt-ch[href], a[href*="/novel_chapter/"]')];
+      const items = [];
+      for (const a of rawAnchors) {
+        try {
+          const u = new URL(a.href, location.origin);
+          if (!/^(?:www\.)?18mh\.net$/i.test(u.hostname)) continue;
+          const m = u.pathname.match(pathRe);
+          if (!m) continue;
+          const num = Number(a.getAttribute('data-chapter-no') || m[1]);
+          const noText = (a.querySelector('.jm-dt-ch__no')?.textContent || '').trim().replace(/\s+/g, ' ');
+          const nameText = (a.querySelector('.jm-dt-ch__t')?.textContent || '').trim().replace(/\s+/g, ' ');
+          let chTitle = '';
+          if (noText && nameText) {
+            chTitle = nameText.startsWith(noText) ? nameText : `${noText} ${nameText}`;
+          } else if (nameText || noText) {
+            chTitle = nameText || noText;
+          } else {
+            const clone = a.cloneNode(true);
+            clone.querySelectorAll('.jm-dt-ch__d,.jm-dt-ch__new,svg').forEach(el => el.remove());
+            chTitle = (clone.textContent || '').trim().replace(/\s+/g, ' ');
+          }
+          items.push({ num, title: chTitle || `第 ${num} 章`, url: `https://18mh.net/novel_chapter/${id}/${m[1]}.html` });
+        } catch {}
+      }
+      links = items.sort((a, b) => a.num - b.num).map(({ title: t, url: u }) => ({ title: t, url: u }));
+      let metaTitle = '';
+      try {
+        metaTitle = JSON.parse(document.querySelector('main[data-novel-info]')?.getAttribute('data-novel-info') || '{}')?.novel_title || '';
+      } catch {}
+      title = document.querySelector('h1.jm-dt-title, .jm-dt-info h1, h1')?.textContent?.trim() || metaTitle || document.title.split('|')[0].trim();
     } else {
       const pathRe = new RegExp('^/read/' + id + '/p(\\d+)\\.html$');
       const isIxHost = h => /^(?:www\.)?(?:ixdzs\.tw|ixdzs8\.com|ixdzs\.hk|ixdzs8\.tw)$/i.test(h);
@@ -874,11 +959,52 @@ async function downloadKH(c) {
   return { text: content, pages: 1 };
 }
 
+async function extract18MH(url) {
+  const tab = await visit(url);
+  return await readTab(tab, () => {
+    const body = document.body?.innerText || '';
+    if (/HTTP ERROR (?:500|403|429)|This page isn.t working|502 Bad Gateway|503 Service Unavailable|访问过于频繁|訪問過於頻繁/i.test(body.slice(0, 900)))
+      return { error: 'Website lỗi HTTP hoặc hạn chế truy cập' };
+    const lockedEl = document.querySelector('[data-rd-text][data-read-locked="1"], .article[data-read-locked="1"]');
+    if (lockedEl) return { error: 'Chương bị khóa trên 18MH (cần đăng nhập / mở khóa chương này)' };
+    const root = document.querySelector('[data-rd-text], .article.jm-rd-text, .jm-rd-text, .jm-rd-stage .article');
+    if (!root) return { error: 'Không xác định được vùng nội dung 18MH (.jm-rd-text)' };
+    const bad = 'script,style,iframe,svg,button,nav,footer,header,aside,form,ins,.ad,.ads,.advertisement,[class*="advert"],[id*="advert"],[data-ssp-slot-key],[data-ssp-pilot-group],.jm-admid,.nv2-ad,.jm-rd-bar,.jm-rd-toc';
+    const node = root.cloneNode(true);
+    node.querySelectorAll(bad).forEach(e => e.remove());
+    node.querySelectorAll('br').forEach(e => e.replaceWith('\n'));
+    node.querySelectorAll('p,div').forEach(e => e.append('\n'));
+    const junk = /^(?:前一章|上一章|下一章|返回书页|返回書頁|返回目录|返回目錄|目录|目錄|本章完|\(本章完\)|（本章完）)$/;
+    const lines = (node.textContent || '').split(/\n/).map(x => x.trim()).filter(x => x && !junk.test(x));
+    const heading = document.querySelector('h2.jm-rd-ttl, .jm-rd-ttl')?.textContent?.trim() || '';
+    return { text: lines.join('\n'), heading, actual: location.href };
+  }, []);
+}
+
+async function download18MH(c) {
+  let p;
+  try {
+    p = await extract18MH(c.url);
+  } catch (e) {
+    if (/Trang chuyển hướng bất thường:.*\/novel\/detail\//i.test(e.message))
+      throw Error('Chương bị khóa trên 18MH (cần đăng nhập / mở khóa chương này trên trình duyệt)');
+    throw e;
+  }
+  if (!p || p.error) throw Error(p?.error || 'Không đọc được chương 18MH');
+  if (new URL(p.actual).pathname.replace(/\/$/, '') !== new URL(c.url).pathname.replace(/\/$/, ''))
+    throw Error('URL chương bị chuyển hướng');
+  let content = clean(p.text, c.title);
+  if (p.heading) content = clean(content, p.heading);
+  if (content.length < 80) throw Error('Nội dung quá ngắn (' + content.length + ' ký tự), không lưu');
+  return { text: content, pages: 1 };
+}
+
 async function downloadChapterBySite(site, chapter) {
   if (site === 'novel543') return await downloadNovel(chapter);
   if (site === 'twkan') return await downloadTW(chapter);
   if (site === 'wfxs') return await downloadWFXS(chapter);
   if (site === 'kiemhiep') return await downloadKH(chapter);
+  if (site === '18mh') return await download18MH(chapter);
   return await downloadIX(chapter);
 }
 

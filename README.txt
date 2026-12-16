@@ -1,3 +1,8 @@
+LĂNG KÍNH HƯ KHÔNG CRAWL v4.4.0 (update)
+
+Nguồn: Novel543, IXDZS (ixdzs.tw / ixdzs8.com), TWKan, WFXS, KiemHiep, 18MH (18mh.net).
+18MH: quét /novel/detail/{id}, tự động bấm nút "全部展开" ([data-jm-dt-expand]), lấy toàn bộ chương theo đúng thứ tự data-chapter-no; tải nội dung chương tại /novel_chapter/{id}/{chapterNo}.html (.article.jm-rd-text).
+
 LĂNG KÍNH HƯ KHÔNG CRAWL v4.3.2 (update)
 
 IXDZS: hỗ trợ đầy đủ các tên miền chính thức của IXDZS (ixdzs.tw, ixdzs8.com, ixdzs.hk, ixdzs8.tw), giữ nguyên domain bản giản thể/phồn thể đang mở, tự động nhận diện nguồn khi dán URL và loại bỏ dòng metadata (.chapter-meta) cùng nút "立即阅读".
