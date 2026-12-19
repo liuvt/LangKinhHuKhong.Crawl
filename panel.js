@@ -66,8 +66,9 @@ function parseUrl(raw, site) {
   if (!['https:', 'http:'].includes(u.protocol)) throw Error('URL không hợp lệ');
   const host = u.hostname.toLowerCase().replace(/^www\./, '');
   if (site === 'novel543') {
-    if (host !== 'novel543.com') throw Error('Địa chỉ không thuộc Novel543');
-    const m = u.pathname.match(/^\/([^/]+)\/(?:dir|[^/]+)?\/?$/);
+    const n543Host = u.hostname.toLowerCase().replace(/^(?:www|m)\./, '');
+    if (n543Host !== 'novel543.com') throw Error('Địa chỉ không thuộc Novel543');
+    const m = u.pathname.match(/^\/((?!bookstack|shudan|shelf|auth|site|min|search)[^/.]+)(?:\/(?:dir|[^/]+))?\/?$/i);
     if (!m) throw Error('URL Novel543 không hợp lệ');
     return { site, id: m[1], url: `https://www.novel543.com/${m[1]}/dir`, key: `novel543:${m[1]}` };
   }
@@ -181,7 +182,7 @@ function render() {
   $('progress').value = cs.length ? (100 * done / cs.length) : 0;
 
   const root = $('chapters');
-  root.replaceChildren();
+  const frag = document.createDocumentFragment();
   for (const { chapter: c, index: idx } of visibleChapterEntries()) {
     const row = document.createElement('div');
     row.className = 'chapter' + (c.status === 'error' ? ' is-error-row' : '');
@@ -246,8 +247,9 @@ function render() {
     }
 
     row.append(cb, body, right);
-    root.append(row);
+    frag.append(row);
   }
+  root.replaceChildren(frag);
   if (!root.children.length) root.textContent = 'Không có chương phù hợp bộ lọc';
 
   const alertBox = $('errorAlertBox');
@@ -306,38 +308,74 @@ async function readTab(id, fn, args = []) {
   return r[0]?.result;
 }
 
-async function waitTab(id, expected) {
-  const deadline = Date.now() + 55000;
+async function waitTab(id, expected, prevUrl = '', allowRedirect = false) {
+  const startTime = Date.now();
+  const deadline = startTime + 55000;
+  const normHost = h => h.toLowerCase().replace(/^(?:www|m)\./, '');
   while (Date.now() < deadline) {
     if (stopped) throw Error('Đã dừng');
     const t = await chrome.tabs.get(id);
-    if (t.status === 'complete') {
-      if (!t.url || !t.url.startsWith('http')) throw Error('Trình duyệt không mở được trang: ' + (t.url || ''));
+    if (t.status !== 'complete' || t.pendingUrl || !t.url || t.url === 'about:blank') {
+      await sleep(300);
+      continue;
+    }
+    if (prevUrl && prevUrl !== expected && t.url === prevUrl && Date.now() - startTime < 3000) {
+      await sleep(220);
+      continue;
+    }
+    if (!t.url.startsWith('http')) throw Error('Trình duyệt không mở được trang: ' + (t.url || ''));
+    if (!allowRedirect) {
       const a = new URL(t.url), b = new URL(expected);
-      const normHost = h => h.toLowerCase().replace(/^www\./, '');
       if (normHost(a.hostname) !== normHost(b.hostname) || a.pathname.replace(/\/+$/, '') !== b.pathname.replace(/\/+$/, ''))
         throw Error('Trang chuyển hướng bất thường: ' + t.url);
-      await sleep(450);
-      return;
     }
-    await sleep(350);
+    await sleep(450);
+    return;
   }
   throw Error('Timeout tải trang ' + expected);
 }
 
-async function ensureWorker() {
-  if (worker === null) {
-    const t = await chrome.tabs.create({ url: 'about:blank', active: false });
-    worker = t.id;
+async function visit(url, allowRedirect = false) {
+  let prevUrl = '';
+  if (worker !== null) {
+    try {
+      const existing = await chrome.tabs.get(worker);
+      prevUrl = existing?.url || '';
+    } catch {
+      worker = null;
+    }
   }
+  if (worker === null) {
+    const t = await chrome.tabs.create({ url, active: false });
+    worker = t.id;
+    await waitTab(worker, url, 'about:blank', allowRedirect);
+    return worker;
+  }
+  await chrome.tabs.update(worker, { url });
+  await waitTab(worker, url, prevUrl, allowRedirect);
   return worker;
 }
 
-async function visit(url) {
-  const id = await ensureWorker();
-  await chrome.tabs.update(id, { url });
-  await waitTab(id, url);
-  return id;
+async function findOpenTab(targetUrl) {
+  try {
+    const target = new URL(targetUrl);
+    const normHost = h => h.toLowerCase().replace(/^(?:www|m)\./, '');
+    const targetHost = normHost(target.hostname);
+    const targetPath = target.pathname.replace(/\/+$/, '');
+    const tabs = await chrome.tabs.query({});
+    const match = tabs.find(t => {
+      if (!t.url || t.status !== 'complete' || t.id === worker) return false;
+      try {
+        const u = new URL(t.url);
+        return normHost(u.hostname) === targetHost && u.pathname.replace(/\/+$/, '') === targetPath;
+      } catch {
+        return false;
+      }
+    });
+    return match ? match.id : null;
+  } catch {
+    return null;
+  }
 }
 
 async function scanKiemHiep(d, tabId) {
@@ -402,7 +440,8 @@ async function scan() {
   const d = resolveInputUrl($('url').value.trim(), $('site').value);
   $('url').value = d.url;
   log('Crawl mục lục ' + d.url);
-  const tabId = await visit(d.url);
+  const existingTabId = await findOpenTab(d.url);
+  const tabId = existingTabId ?? await visit(d.url);
   if (d.site === 'kiemhiep') {
     const result = await scanKiemHiep(d, tabId);
     const old = new Map((books[d.key]?.chapters || []).map(c => [normUrlPath(c.url), c]));
@@ -550,15 +589,30 @@ async function scan() {
   }
   const result = await readTab(tabId, ({ site, id }) => {
     const body = document.body?.innerText || '';
+    const isCfGate = /^(?:Just a moment|請稍候|请稍候|Attention Required)/i.test(document.title || '')
+      || Boolean(document.querySelector('#challenge-running, #challenge-stage, #challenge-error-text, iframe[src*="challenges.cloudflare.com"]'));
+    if (isCfGate)
+      return { error: 'Website đang yêu cầu xác minh Cloudflare trên trình duyệt. Hãy bấm "↗ Mở trang", hoàn tất xác minh trên tab vừa mở rồi bấm Crawl lại.' };
     if (/HTTP ERROR (?:500|403|429)|This page isn.t working|502 Bad Gateway|503 Service Unavailable/i.test(body.slice(0, 900)))
       return { error: 'Website lỗi HTTP hoặc giới hạn truy cập' };
     let links = [];
     let title = '';
     if (site === 'novel543') {
-      const list = document.querySelector('.chaplist ul.all');
-      if (!list) return { error: 'Không tìm thấy .chaplist ul.all' };
-      links = [...list.querySelectorAll('li a[href]')].map(a => ({ title: a.textContent.trim(), url: a.href }));
-      title = document.querySelector('section.info h1')?.textContent?.trim() || document.querySelector('h1')?.textContent?.trim() || document.title;
+      const list = document.querySelector('.chaplist ul.all, ul.all')
+        || [...document.querySelectorAll('.chaplist ul')].filter(u => u.querySelectorAll('li a[href]').length > 15).sort((a, b) => b.querySelectorAll('li a[href]').length - a.querySelectorAll('li a[href]').length)[0];
+      if (!list) return { error: 'Không tìm thấy danh sách chương Novel543 (.chaplist ul.all)' };
+      const chapRe = new RegExp('^/' + id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '/[^/]+\\.html$', 'i');
+      links = [...list.querySelectorAll('li a[href], a[href]')]
+        .map(a => ({ title: (a.textContent || '').trim().replace(/\s+/g, ' '), url: a.href }))
+        .filter(c => {
+          try {
+            return chapRe.test(new URL(c.url, location.origin).pathname) && c.title.length > 0;
+          } catch {
+            return false;
+          }
+        });
+      const rawTitle = document.querySelector('section.info h1, .info h1, h1')?.textContent?.trim() || document.title.split(/[|-]/)[0].trim();
+      title = rawTitle.replace(/\s*(?:章節列表|章节列表|最新章節|最新章节|全文閱讀|全文阅读|目錄|目录)\s*$/, '').trim() || rawTitle;
     } else if (site === 'twkan') {
       const matches = [...document.querySelectorAll('#allchapter a[href]')].map(a => ({ title: (a.textContent || '').trim().replace(/\s+/g, ' '), url: a.href })).filter(c => {
         try {
@@ -709,10 +763,14 @@ function removeOverlap(parts, text) {
   return text;
 }
 
-async function extractNovel(url) {
-  const tab = await visit(url);
+async function extractNovel(url, allowRedirect = false) {
+  const tab = await visit(url, allowRedirect);
   return await readTab(tab, () => {
     const pageText = document.body?.innerText || '';
+    const isCfGate = /^(?:Just a moment|請稍候|请稍候|Attention Required)/i.test(document.title || '')
+      || Boolean(document.querySelector('#challenge-running, #challenge-stage, #challenge-error-text, iframe[src*="challenges.cloudflare.com"]'));
+    if (isCfGate)
+      return { error: 'Novel543 đang yêu cầu xác minh Cloudflare. Hãy mở trang trên trình duyệt để xác minh rồi bấm Tiếp tục.' };
     if (/HTTP ERROR (?:500|403|429)|This page isn.t working|502 Bad Gateway|503 Service Unavailable/i.test(pageText.slice(0, 850)))
       return { error: 'Website lỗi HTTP hoặc hạn chế truy cập' };
     const root = document.querySelector('.chapter-content.px-3,.chapter-content');
@@ -726,7 +784,7 @@ async function extractNovel(url) {
     node.querySelectorAll('br').forEach(e => e.replaceWith('\n'));
     node.querySelectorAll('p,div').forEach(e => e.append('\n'));
     const lines = (node.textContent || '').split(/\n/).map(x => x.trim()).filter(x => x && !junk.test(x));
-    const pagination = [...document.querySelectorAll('a[href]')].map(a => a.href).filter(h => /^https?:\/\/(?:www\.)?novel543\.com\//.test(h));
+    const pagination = [...document.querySelectorAll('a[href]')].map(a => a.href).filter(h => /^https?:\/\/(?:www\.|m\.)?novel543\.com\//i.test(h));
     return { found: true, text: lines.join('\n'), heading: document.querySelector('h1')?.textContent?.trim() || '', actual: location.href, pagination };
   }, []);
 }
@@ -742,7 +800,7 @@ async function downloadNovel(c) {
     await checkpoint();
     const u = pageUrl(c.url, n);
     log(`${c.title} · page ${n}`);
-    const page = await extractNovel(u);
+    const page = await extractNovel(u, n > 1);
     if (page?.error) throw Error(page.error);
     if (!page?.found || !page.text) {
       if (n === 1) throw Error('Không tìm thấy nội dung page 1');
@@ -776,6 +834,14 @@ async function downloadNovel(c) {
       break;
     }
     parts.push(unique);
+    const nextPath = new URL(pageUrl(c.url, n + 1)).pathname;
+    const hasNextLink = (page.pagination || []).some(h => {
+      try { return new URL(h).pathname === nextPath; } catch { return false; }
+    });
+    if (!hasNextLink && (page.pagination || []).length > 0) {
+      reason = 'Hết trang';
+      break;
+    }
     await sleep(1100);
   }
   if (!parts.length) throw Error('Chương không có nội dung');
@@ -1113,7 +1179,7 @@ async function retryAllErrorChapters() {
           error: e.message
         });
         log(`✗ [#${idx + 1}] ${c.title}: ${e.message}`);
-        if (/HTTP|giới hạn|hạn chế|Timeout|trình duyệt không mở/i.test(e.message)) {
+        if (/HTTP|giới hạn|hạn chế|Timeout|trình duyệt không mở|Cloudflare|xác minh/i.test(e.message)) {
           paused = true;
           log('Đã tạm dừng do lỗi truy cập. Bấm Tiếp tục khi website ổn định.');
         }
@@ -1191,7 +1257,7 @@ async function run(force) {
           error: e.message
         });
         log(`✗ [#${idx + 1}] ${c.title}: ${e.message}`);
-        if (/HTTP|giới hạn|hạn chế|Timeout|trình duyệt không mở/i.test(e.message)) {
+        if (/HTTP|giới hạn|hạn chế|Timeout|trình duyệt không mở|Cloudflare|xác minh/i.test(e.message)) {
           paused = true;
           log('Đã tạm dừng do lỗi truy cập. Bấm Tiếp tục khi website ổn định.');
         }

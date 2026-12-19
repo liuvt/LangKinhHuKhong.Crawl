@@ -1,3 +1,7 @@
+LĂNG KÍNH HƯ KHÔNG CRAWL v4.4.1 (update)
+
+Novel543: sửa lỗi race condition khi mở tab nền (about:blank -> /dir), ưu tiên đọc trực tiếp từ tab mục lục đang mở trên Chrome, phát hiện màn hình xác minh Cloudflare để hướng dẫn người dùng xác minh trên tab chính, làm sạch hậu tố "章節列表" khỏi tên truyện và tối ưu tải chương nhiều trang (tránh lỗi chuyển hướng ở _2.html).
+
 LĂNG KÍNH HƯ KHÔNG CRAWL v4.4.0 (update)
 
 Nguồn: Novel543, IXDZS (ixdzs.tw / ixdzs8.com), TWKan, WFXS, KiemHiep, 18MH (18mh.net).

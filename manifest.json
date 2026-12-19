@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Lăng Kính Hư Không Crawl",
-  "version": "4.4.0",
+  "version": "4.4.1",
   "description": "Crawl chọn chương Novel543, IXDZS (ixdzs.tw / ixdzs8.com), TWKan, WFXS, KiemHiep và 18MH, tải lại từng chương lỗi đúng vị trí mảng, xuất TXT hoặc MD.",
   "permissions": [
     "tabs",
@@ -13,6 +13,7 @@
   "host_permissions": [
     "https://novel543.com/*",
     "https://www.novel543.com/*",
+    "https://m.novel543.com/*",
     "https://ixdzs.tw/*",
     "https://www.ixdzs.tw/*",
     "https://ixdzs8.com/*",
